@@ -125,8 +125,7 @@ def correct_series_async(scatter_images, exp_dir: Path, exp_out_folder: Path, ca
 def convert_name_to_scatter(exp_name, scatter_spec):
     """Convert experiment name to corresponding scatter measurement name.
 
-    Inserts a scatter identifier into the experiment name for finding the
-    corresponding scatter reference measurement.
+    Appends a scatter identifier to the experiment name.
 
     Args:
         exp_name (str): Original experiment name.
@@ -135,9 +134,36 @@ def convert_name_to_scatter(exp_name, scatter_spec):
     Returns:
         str: Modified experiment name with scatter specification.
     """
-    scatter_part = f"Scatter_{scatter_spec}"
-    exp_name_parts = exp_name.split("_")
-    return f"{'_'.join(exp_name_parts[:-1])}_{scatter_part}_{exp_name_parts[-1]}"
+    return f"{exp_name}_Scatter_{scatter_spec}"
+
+
+def find_scatter_dir(root: Path, exp_name: str, scatter_spec: str):
+    """Find a measurement's scatter directory, accepting the legacy name order."""
+    scatter_names = [
+        convert_name_to_scatter(exp_name, scatter_spec),
+        f"{'_'.join(exp_name.split('_')[:-1])}_Scatter_{scatter_spec}_{exp_name.split('_')[-1]}",
+    ]
+    for scatter_name in scatter_names:
+        scatter_dir = root / scatter_name
+        if scatter_dir.is_dir():
+            return scatter_dir
+    return None
+
+
+def find_full_scatter_dir(root: Path, scatter_spec: str):
+    """Find the unique Full scatter directory for an ID, if one is available."""
+    suffixes = (
+        f"_Full_Scatter_{scatter_spec}",
+        f"_Scatter_{scatter_spec}_Full",
+    )
+    for suffix in suffixes:
+        matches = [
+            path for path in root.iterdir()
+            if path.is_dir() and path.name.casefold().endswith(suffix.casefold())
+        ]
+        if matches:
+            return matches[0] if len(matches) == 1 else None
+    return None
 
 
 def scatter_correct(yaml_file="inputs/scatter.yaml"):
@@ -162,6 +188,7 @@ def scatter_correct(yaml_file="inputs/scatter.yaml"):
     root_folders = settings['roots']
     cameras = settings['cameras']
     average = settings['average']
+    correct_with_full = settings.get('correct_with_Full', False)
     img_shape = (int(settings['img']['height']), int(settings['img']['width']))
     framerange = settings['frames']
     scatters = settings['scatter_IDs']
@@ -187,7 +214,8 @@ def scatter_correct(yaml_file="inputs/scatter.yaml"):
             if 'scatter' in exp_name.lower():
                 continue
 
-            n_missing = 0
+            scatter_dirs = []
+            missing_indices = []
             # [ ] add some output to a log file - if all are missing its a warning,
             # if one is missing an error. Log file should be marked with
             # datetimestamp.
@@ -197,12 +225,32 @@ def scatter_correct(yaml_file="inputs/scatter.yaml"):
                 # Double inflexible actually - should also create a method for
                 # when single-source, multi-detector scatter measurements are
                 # done. Those need addition of scatter values.
-                scatter_name = convert_name_to_scatter(exp_name, scatters[i])
-                if not Path(rf / scatter_name).exists():
-                    n_missing += 1
-            if n_missing:
-                warnings.warn(f"{n_missing} scatter measurements missing "
-                              f"for {scatter_name}. Skipping.", stacklevel=2)
+                scatter_dir = find_scatter_dir(rf, exp_name, sc_ID)
+                scatter_dirs.append(scatter_dir)
+                if scatter_dir is None:
+                    missing_indices.append(i)
+
+            fallback_indices = set()
+            is_regular_measurement = not any(
+                marker in exp_name.lower()
+                for marker in ("empty", "full", "dark", "needle")
+            )
+            if correct_with_full and is_regular_measurement:
+                for i in missing_indices:
+                    full_scatter_dir = find_full_scatter_dir(rf, scatters[i])
+                    if full_scatter_dir is not None:
+                        scatter_dirs[i] = full_scatter_dir
+                        fallback_indices.add(i)
+
+            unresolved_indices = [
+                i for i in missing_indices if scatter_dirs[i] is None
+            ]
+            if unresolved_indices:
+                missing_scatter_name = convert_name_to_scatter(
+                    exp_name, scatters[unresolved_indices[-1]]
+                )
+                warnings.warn(f"{len(unresolved_indices)} scatter measurements missing "
+                              f"for {missing_scatter_name}. Skipping.", stacklevel=2)
                 continue
 
             if "Empty" in exp_name:
@@ -220,18 +268,19 @@ def scatter_correct(yaml_file="inputs/scatter.yaml"):
 
             scatter_images = np.zeros(shape=(len(cameras), *img_shape), dtype=np.int16)
             for i, sc_ID in enumerate(scatters):
-                # Stick the right scatter identifier inbetween second-to-last and last
-                scatter_name = convert_name_to_scatter(exp_name, sc_ID)
-                scatter_dir = Path(rf / scatter_name)
-                if not scatter_dir.exists():
-                    warnings.warn(f"Could not find {scatter_dir.absolute()}.",
-                                  stacklevel=2)
-                    continue
-
+                scatter_dir = scatter_dirs[i]
                 cam_folder = scatter_dir / f"camera {i+1}"
+                scatter_frames = frames
+                if i in fallback_indices:
+                    full_frange = framerange['full']
+                    scatter_frames = range(
+                        full_frange['start'], full_frange['stop'], full_frange['step']
+                    )
                 # [ ] In the case of single source scatter, load this for each
                 # source and add up.
-                img = singlecam_mean(cam_folder, frames, img_shape).astype(np.int16)
+                img = singlecam_mean(
+                    cam_folder, scatter_frames, img_shape
+                ).astype(np.int16)
                 scatter_images[i, ...] = img
 
             if average:

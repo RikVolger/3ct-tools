@@ -275,6 +275,20 @@ def dead_pixel_correction(image, cam_no, offsets, VROI=[0, 1523]):
     return image
 
 
+def transform_image(image, rotate=0, mirror=False):
+    """Rotate counterclockwise, then optionally flip left-to-right."""
+    if (isinstance(rotate, bool) or not isinstance(rotate, int)
+            or rotate not in (0, 90, 180, 270)):
+        raise ValueError("rotate must be one of 0, 90, 180, or 270 degrees")
+
+    if rotate:
+        image = np.rot90(image, k=rotate // 90).copy()
+    if mirror:
+        image = np.fliplr(image).copy()
+
+    return image
+
+
 def find_subdirectories(directory: Path, subdirectories=None) -> list[Path]:
     """Find all subdirectories in a given directory.
 
@@ -339,7 +353,10 @@ def list_subdirectories(
     return source_dirs, target_dirs
 
 
-def process_file(i, file: Path, n_cam, VROI, target_dir, total_files, offsets, dark_img):
+def process_file(
+        i, file: Path, n_cam, VROI, target_dir, total_files, offsets, dark_img,
+        rotate=0, mirror=False
+        ):
     """Process a single image file: apply dark correction and dead pixel correction.
 
     Loads an image, applies dark frame subtraction and dead pixel correction, then
@@ -355,6 +372,8 @@ def process_file(i, file: Path, n_cam, VROI, target_dir, total_files, offsets, d
         total_files (int): Total number of files for progress display.
         offsets (dict): Dead pixel offset corrections for this camera.
         dark_img (np.ndarray): Dark frame image for subtraction.
+        rotate (int): Counterclockwise rotation in degrees.
+        mirror (bool): Whether to flip along the vertical axis.
     """
     output_file = target_dir / file.name
 
@@ -366,6 +385,7 @@ def process_file(i, file: Path, n_cam, VROI, target_dir, total_files, offsets, d
         np.clip(image_array - dark_img, 0, None, out=image_array)
 
         image_array = dead_pixel_correction(image_array, n_cam, offsets, VROI=VROI)
+        image_array = transform_image(image_array, rotate=rotate, mirror=mirror)
 
         array_to_tif(image_array, target_dir, file.name)
         # Image.fromarray(image_array).save(output_file)
@@ -514,7 +534,7 @@ def main(config_path=R'inputs\dead_pixel_multisource.yaml'):
     """
     print(f"Reading config from {config_path}")
     # initial processing of raw data (dead pixel correction, rotate, flip, contrast)
-    with open(R'C:\Xray_recon_Git\3ct-tools\inputs\dead_pixel_multisource.yaml') as dp_file:
+    with open(config_path) as dp_file:
         config = yaml.safe_load(dp_file)
 
     root_source_dir = config['input_folder']
@@ -526,6 +546,8 @@ def main(config_path=R'inputs\dead_pixel_multisource.yaml'):
         framestart = int(config['framestart'])
     else:
         framestart = None
+    rotate = config.get('rotate', 0)
+    mirror = config.get('mirror', False)
     offsets = config['offsets']
     # VROI = get_VROI_setting()
 
@@ -604,12 +626,15 @@ def main(config_path=R'inputs\dead_pixel_multisource.yaml'):
                 # apply dpc to mean img
                 img_array = dead_pixel_correction(img_array, n_cam, offsets,
                                                   VROI)
+                img_array = transform_image(
+                    img_array, rotate=rotate, mirror=mirror
+                )
                 # write that to target_dir / average.tif
                 array_to_tif(img_array, output_directory, 'average.tif')
             else:
                 for j, file in enumerate(img_list):
                     process_file(j, file, n_cam, VROI, output_directory,
-                                 total_files, offsets, dark_img)
+                                 total_files, offsets, dark_img, rotate, mirror)
 
             if copy_raw:
                 print('Copying raw images...')

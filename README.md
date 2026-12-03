@@ -235,3 +235,47 @@ easier referencing, and will point to a full and empty measurement to use. The
 field empty_copy indicates where a copy of the empty measurement should be 
 placed, as the beam hardening approach is not performed on that.
 `meas` contains a list of all measurements with the intended output folder.
+
+# TODO
+## dead_pixels.py
+In dead_pixels.py, it's assumed there are always dark images from all 3 camera's. See: `for i, n_cam in enumerate(range(1, 4)):`
+Change it, so dark image correction also works if there's only a dark image from the correct camera (for instance, all measurements and dark images are from only camera 2).
+
+The pixel intensities after this DPC is much higher than the usual 2^14. It seems to have two different intensities, as shown in ImageJ. For instance: 1386 (34154) in a full bed, or 15127 (47895) outside the bed. In both cases, the difference is 32768, which is 2^15. Not sure exactly why (where in the code) this happens. AI had an answer for this...
+
+## scatter.py
+This is specifically cross-scatter correction, not forward scatter (from the same source). Specify this somewhere, in the readme.md file?
+
+The place in the directory name where _Scatter_S13D2 is located, seems to be not at the end of the directory name. Change code so it's at the very end of the directory name. This will break processing on the dir name structure that Rik has been using.
+
+I expected the cross scatter correction to be as such:
+Take empty and full cross scatter measurements (_Scatter_S13D2 etc) and apply them to all normal measurements. However, scatter.py assumes a cross scatter reference (_Scatter_S13D2 etc) for every real measurement, not just for empty/full. This is more accurate, as the cross scatter is also a function of the gas/liquid/solids distribution during the measurement, but also it means you need to do those references for every measurement, taking a lot of time. 
+I'd like to adapt the code to allow for the option to only have a single cross scatter reference (typically Full) and subtract that from all normal measurements. This should be an option in scatter.yaml, and should be implemented in scatter.py.
+
+Usecase:
+01_raw              raw measurement data
+02_preprocessed     dpc/rotate/flipped data + dark image correction
+03_scattercorrected corrected for cross scatter (possibly rename to xscattercorrected so it's distinguished from forward scatter correction)
+04_bhc              beam hardening corrected (based on scatter corrected?)
+13_recon_scattercorrected
+14_recon_bhc
+Gas fraction convesion: requires empty+full+measurement, all dark image and cross scatter corrected. Dark correction is build into 02_preprocessed. But cross scatter still causes an offset in intensity. So we'll correct empty with empty_scatter and full + measurement with full_scatter.
+
+So we will want to have the scatter correction build into the standard processing pipeline, as it's affecting both the GF determination from projections (currently still done in Matlab code) and the reconstruction (see thesis Sam den Hartog).
+
+As for options for the user in scatter.yaml: 
+Empty should always be corrected with Empty_Scatter_xxxx
+Full should always be corrected with Full_Scatter_xxxx
+Dark should not even be in this correction, as it's corrected for in dead_pixels.py
+Measurements should be corrected either by their own _Scatter_xxxx if those exist, or otherwise default by Full_Scatter_xxxx
+Needle calibration does not have to be corrected at all, because we don't care about its intensity. 
+
+Add option to scatter.yaml: 
+correct_with_Full = True/False
+
+Currently, scatter.py skips any directories that don't have any _Scatter_S13D2 directories. So, this is the default.
+Add option in scatter.py to, in case no _Scatter_S13D2 exists AND option correct_with_Full == True, those measurements are corrected with the Full scatter measurements.
+
+
+
+

@@ -7,7 +7,9 @@ input_folder:
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-27 Rik\01_raw
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-07-07 Rik\01_raw
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-07-09 Rik\01_raw
-- S:\temp\2026-05-22 Jens\01_raw
+# - S:\temp\2026-05-22 Jens\01_raw
+# - S:\temp\2026-04-24 Jessey\01_raw
+- S:\2026-11-23\01_raw_dark
 output_folder:
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-12 Rik Cropper\02_preprocessed
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-13 Rik Cropper\02_preprocessed
@@ -16,7 +18,9 @@ output_folder:
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-27 Rik\02_preprocessed
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-07-07 Rik\02_preprocessed
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-07-09 Rik\02_preprocessed
-- S:\temp\2026-05-22 Jens\02_preprocessed
+# - S:\temp\2026-05-22 Jens\02_preprocessed
+# - S:\temp\2026-04-24 Jessey\02_preprocessed
+- S:\2026-11-23\02_preprocessed
 # Darks: If a single folder is provided, this will be used for all. If image sizes
 # don't match (some VROI, some MAG0), errors ensue.
 # If multiple folders are provided, these will all be loaded and the software will
@@ -25,11 +29,13 @@ dark:
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-13 Rik Cropper\01_raw\WideCrop_Dark_22Hz
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-26 Rik\01_raw\Dark_22Hz
 # - U:\Xray RPT ChemE\X-ray\Xray_data\2025-06-27 Rik\01_raw\Dark_110Hz
-- S:\temp\2026-05-22 Jens\01_raw\VROI180_1350_Dark
+# - S:\temp\2026-05-22 Jens\01_raw\VROI180_1350_Dark
+# - S:\temp\2026-04-24 Jessey\01_raw\VROI530_660_Dark_10Hz
+- U:\Xray RPT ChemE\X-ray\Xray_data\2026-11-20 Zara\VROI190_1340_Dark
 # frames to load from dark measurements
 darkframes:
-  start: 20
-  stop: 100
+  start: 3
+  stop: 20
   step: 1
 copy_raw: False
 # avg_only allows to only save the average as preprocessed, saving storage
@@ -37,7 +43,8 @@ avg_only: False
 # framestart is only used for making averages
 framestart: 50
 subtract_dark: True
-mirror: False
+rotate: 270  # Counterclockwise rotation in degrees: 0, 90, 180, or 270
+mirror: True  # Flip along the vertical axis
 offsets:
   1:
     vertical:
